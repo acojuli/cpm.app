@@ -10,12 +10,13 @@ import { getSafeReturnUrl } from 'src/utils/safe-return-url';
 import { MOCK_VERIFICATION_TOKEN_KEY } from 'src/services/api-config';
 
 const EmailVerificationPage = () => {
-  const { isInitialized, isAuthenticated, user: authUser, refreshUser } = useAuth();
+  const { isInitialized, isAuthenticated, user: authUser, refreshUser, logout } = useAuth();
   const reduxUser = useSelector((state: RootState) => state.user.userData.user);
 
   const router = useRouter();
   const [sending, setSending] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -37,7 +38,21 @@ const EmailVerificationPage = () => {
     if (router.isReady && isInitialized && !isAuthenticated) {
       router.replace('/login').catch(console.error);
     }
-  }, [router, isInitialized, isAuthenticated]);
+
+    if (router.isReady && isInitialized && reduxUser?.active) {
+      router.replace(getSafeReturnUrl(router.query.returnUrl)).catch(console.error);
+    }
+  }, [router, router.isReady, router.query.returnUrl, isInitialized, isAuthenticated, reduxUser?.active]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return undefined;
+
+    const timer = window.setTimeout(() => {
+      setCooldownSeconds((value) => Math.max(0, value - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   const saveMockToken = (token?: string) => {
     if (!token || typeof window === 'undefined') {
@@ -55,11 +70,18 @@ const EmailVerificationPage = () => {
     try {
       const response = await authApi.resendVerification();
       saveMockToken(response.mock_verification_token);
+      setCooldownSeconds(30);
       setFeedback({
         type: 'success',
         text: 'Te enviamos un nuevo email de verificación. Revisá tu bandeja de entrada y spam.',
       });
     } catch (error) {
+      const apiError = error as { response?: { status?: number } };
+
+      if (apiError.response?.status === 429) {
+        setCooldownSeconds(30);
+      }
+
       setFeedback({
         type: 'error',
         text: toApiError(error, 'No se pudo reenviar el email').message,
@@ -99,8 +121,12 @@ const EmailVerificationPage = () => {
     }
   };
 
-  const handleReturnHome = () => {
-    router.push('/');
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      router.replace('/login').catch(console.error);
+    }
   };
 
   return (
@@ -168,20 +194,24 @@ const EmailVerificationPage = () => {
           {checking ? 'Comprobando...' : 'Ya verifiqué mi email'}
         </Button>
         <Button
-          disabled={sending}
+          disabled={sending || cooldownSeconds > 0}
           fullWidth
           onClick={handleResendEmail}
           size="large"
           variant="outlined"
         >
-          {sending ? 'Enviando...' : 'Reenviar email'}
+          {sending
+            ? 'Enviando...'
+            : cooldownSeconds > 0
+              ? `Reenviar en ${cooldownSeconds}s`
+              : 'Reenviar email'}
         </Button>
         <Button
           color="inherit"
           fullWidth
-          onClick={handleReturnHome}
+          onClick={handleLogout}
         >
-          Volver al inicio
+          Cerrar sesión
         </Button>
       </Stack>
     </AuthShell>

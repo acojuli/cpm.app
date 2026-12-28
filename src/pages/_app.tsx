@@ -16,6 +16,7 @@ import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { RTL } from "../components/rtl";
 import { SplashScreen } from "../components/splash-screen";
 import { PagesWrapper } from "src/components/pages-wraper";
+import { VerificationRequiredListener } from "src/components/authentication/verification-required-listener";
 import {
   SettingsConsumer,
   SettingsProvider,
@@ -49,6 +50,7 @@ const App: FC<EnhancedAppProps> = (props) => {
         <meta name="viewport" content="initial-scale=1, width=device-width" />
       </Head>
       <ReduxProvider store={store}>
+        <VerificationRequiredListener />
         <LocalizationProvider dateAdapter={AdapterDateFns}>
           <AuthProvider>
             <SettingsProvider>

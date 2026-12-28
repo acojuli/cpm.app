@@ -76,15 +76,18 @@ export const JWTRegister: FC = (props) => {
           values.firstname.trim(),
           values.lastname.trim(),
           values.email.trim(),
-          values.password
+          values.password,
+          values.policy
         );
 
         if (isMounted()) {
-          const returnUrl = getSafeReturnUrl(
-            router.query.returnUrl,
-            "/email-verification"
-          );
-          router.push(returnUrl).catch(console.error);
+          const returnUrl = getSafeReturnUrl(router.query.returnUrl);
+          router
+            .push({
+              pathname: "/email-verification",
+              query: { returnUrl },
+            })
+            .catch(console.error);
         }
       } catch (err) {
         console.error(err);
@@ -161,6 +164,7 @@ export const JWTRegister: FC = (props) => {
               Contraseña
             </InputLabel>
           <OutlinedInput
+            id="outlined-adornment-password"
             error={Boolean(formik.touched.password && formik.errors.password)}
             fullWidth
             name="password"
@@ -203,6 +207,7 @@ export const JWTRegister: FC = (props) => {
               Confirmá tu contraseña
             </InputLabel>
           <OutlinedInput
+            id="outlined-adornment-password-confirmation"
             error={Boolean(formik.touched.passwordConfirmation && formik.errors.passwordConfirmation)}
             fullWidth
             name="passwordConfirmation"

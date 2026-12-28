@@ -49,7 +49,7 @@ export const FormResetPassword: FC<Props> = ({ token, redirect }) => {
         };
 
         if (token) {
-          await ApiClient.postWithToken("/users/reset-password", payload, token);
+          await ApiClient.postWithoutAuth("/users/reset-password", payload);
         } else {
           await ApiClient.post("/users/reset-password", payload);
         }

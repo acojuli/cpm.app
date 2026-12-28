@@ -30,6 +30,7 @@ export const MOCK_VERIFICATION_TOKEN_KEY = "mockVerificationToken";
 export const PUBLIC_ENDPOINTS = [
   "/auth/login",
   "/auth/register",
+  "/auth/logout",
   "/auth/reset-password",
   "/users/verify-email",
 ];
