@@ -79,8 +79,23 @@ class AuthApi {
     password: string;
     termsAccepted: boolean;
   }): Promise<RegisterApiResponse> {
+    const payload = {
+      ...userRegisterData,
+      termsAccepted: userRegisterData.termsAccepted === true,
+    };
+
+    if (process.env.NODE_ENV !== "production") {
+      console.log("[auth/register] payload", {
+        firstname: payload.firstname,
+        lastname: payload.lastname,
+        email: payload.email,
+        password: "[oculto]",
+        termsAccepted: payload.termsAccepted,
+      });
+    }
+
     try {
-      const response = await ApiClient.post("/auth/register", userRegisterData);
+      const response = await ApiClient.post("/auth/register", payload);
       return response.data as RegisterApiResponse;
     } catch (err) {
       throw toApiError(err, "No se pudo crear la cuenta");

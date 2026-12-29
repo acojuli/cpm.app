@@ -46,6 +46,28 @@ describe("authApi", () => {
     });
   });
 
+  it("normaliza termsAccepted como boolean literal", async () => {
+    mockedClient.post.mockResolvedValueOnce(response({
+      id: "user-1",
+      email: "ana@example.com",
+      active: false,
+      terms: "accepted",
+      emailSent: true,
+    }));
+
+    await authApi.register({
+      firstname: "Ana",
+      lastname: "Prueba",
+      email: "ana@example.com",
+      password: "Password1!",
+      termsAccepted: true,
+    });
+
+    expect(mockedClient.post.mock.calls.at(-1)?.[1]).toMatchObject({
+      termsAccepted: true,
+    });
+  });
+
   it("verifica el email enviando el token solo en el body", async () => {
     mockedClient.postWithoutAuth.mockResolvedValueOnce(response({ active: true }));
 
