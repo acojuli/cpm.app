@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Button, CircularProgress, Typography } from '@mui/material';
 import { useAuth } from 'src/hooks/use-auth';
@@ -14,6 +14,8 @@ export default function VerifyEmailPage() {
   const router = useRouter();
   const [status, setStatus] = useState<VerificationStatus>('loading');
   const [message, setMessage] = useState<string>('Verificando tu email...');
+  const attemptedToken = useRef<Promise<any> | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!router.isReady || !isInitialized) {
@@ -28,15 +30,12 @@ export default function VerifyEmailPage() {
       return undefined;
     }
 
-    let cancelled = false;
-
     const verifyEmail = async (verificationToken: string) => {
       try {
-        const data = await authApi.verifyEmail(verificationToken);
-
-        if (cancelled) {
-          return;
-        }
+        const request =
+          attemptedToken.current || authApi.verifyEmail(verificationToken);
+        attemptedToken.current = request;
+        const data = await request;
 
         if (!data.active) {
           setStatus('error');
@@ -58,24 +57,11 @@ export default function VerifyEmailPage() {
           try {
             await refreshUser();
           } catch (refreshError) {
-            // La verificación ya fue exitosa; si falla el refresco, el guard
-            // volverá a consultar el usuario al navegar.
+            // La verificación fue exitosa; el botón de continuación puede
+            // volver a resolver el estado de sesión.
           }
-
-          if (!cancelled) {
-            const returnUrl = getSafeReturnUrl(router.query.returnUrl);
-            router.replace(returnUrl).catch(console.error);
-          }
-        } else {
-          router
-            .replace({ pathname: '/login', query: { verified: '1' } })
-            .catch(console.error);
         }
       } catch (error) {
-        if (cancelled) {
-          return;
-        }
-
         setStatus('error');
         setMessage(
           toApiError(
@@ -88,9 +74,7 @@ export default function VerifyEmailPage() {
 
     verifyEmail(token);
 
-    return () => {
-      cancelled = true;
-    };
+    return undefined;
     // `refreshUser` es estable (useCallback).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -99,6 +83,7 @@ export default function VerifyEmailPage() {
     router.query.returnUrl,
     isInitialized,
     isAuthenticated,
+    retry,
   ]);
 
   return (
@@ -119,14 +104,36 @@ export default function VerifyEmailPage() {
     >
       {status === 'loading' && <CircularProgress />}
 
-      {status === 'error' && (
+      {status === 'success' && (
         <Button
           fullWidth
-          onClick={() => router.push('/login')}
+          onClick={() =>
+            router.push(
+              isAuthenticated
+                ? getSafeReturnUrl(router.query.returnUrl)
+                : { pathname: '/login', query: { verified: '1' } }
+            )
+          }
           size="large"
           variant="contained"
         >
-          Volver a iniciar sesión
+          Continuar
+        </Button>
+      )}
+
+      {status === 'error' && (
+        <Button
+          fullWidth
+          onClick={() => {
+            attemptedToken.current = null;
+            setStatus('loading');
+            setMessage('Verificando tu email...');
+            setRetry((value) => value + 1);
+          }}
+          size="large"
+          variant="outlined"
+        >
+          Reintentar
         </Button>
       )}
     </AuthShell>

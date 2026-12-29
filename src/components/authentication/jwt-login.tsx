@@ -12,7 +12,7 @@ import { getSafeReturnUrl } from 'src/utils/safe-return-url';
 export const JWTLogin: FC = (props) => {
   const isMounted = useMounted();
   const router = useRouter();
-  const {login} = useAuth();
+  const { login, refreshUser } = useAuth();
   const formik = useFormik({
     initialValues: {
       email: '',
@@ -37,7 +37,18 @@ export const JWTLogin: FC = (props) => {
 
         if (isMounted()) {
           const returnUrl = getSafeReturnUrl(router.query.returnUrl);
-          router.push(returnUrl).catch(console.error);
+          const user = await refreshUser();
+
+          router
+            .push(
+              user?.active
+                ? returnUrl
+                : {
+                    pathname: '/email-verification',
+                    query: { returnUrl },
+                  }
+            )
+            .catch(console.error);
         }
       } catch (err) {
         if (isMounted()) {

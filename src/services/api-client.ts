@@ -8,6 +8,7 @@ import {
 } from "./api-config";
 
 export const UNAUTHORIZED_EVENT = "cpm:unauthorized";
+export const VERIFICATION_REQUIRED_EVENT = "cpm:email-verification-required";
 
 export interface ApiRequestConfig extends AxiosRequestConfig {
   /** Evita enviar el token de sesión en esta petición. */
@@ -79,13 +80,14 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error?.response?.status;
+    const code = error?.response?.data?.code;
 
-    if (
-      status === 401 &&
-      typeof window !== "undefined" &&
-      !isPublicEndpoint(error?.config?.url)
-    ) {
-      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+    if (typeof window !== "undefined") {
+      if (status === 401 && !isPublicEndpoint(error?.config?.url)) {
+        window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+      } else if (status === 403 && code === "EMAIL_NOT_VERIFIED") {
+        window.dispatchEvent(new CustomEvent(VERIFICATION_REQUIRED_EVENT));
+      }
     }
 
     return Promise.reject(error);
@@ -99,18 +101,8 @@ const request = {
     apiClient.get(url, config),
   post: (url: string, body?: RequestBody, config?: ApiRequestConfig) =>
     apiClient.post(url, body, config),
-  /**
-   * Envía el token como query param (`?token=...`) sin usar el token de
-   * sesión almacenado. Se usa para verificación de email y reseteo.
-   */
-  postWithToken: (url: string, body: RequestBody, token: string) => {
-    const config: ApiRequestConfig = {
-      params: { token },
-      skipAuth: true,
-    };
-
-    return apiClient.post(url, body, config);
-  },
+  postWithoutAuth: (url: string, body?: RequestBody) =>
+    apiClient.post(url, body, { skipAuth: true } as ApiRequestConfig),
   put: (url: string, body?: RequestBody, config?: ApiRequestConfig) =>
     apiClient.put(url, body, config),
   patch: (url: string, body?: RequestBody, config?: ApiRequestConfig) =>

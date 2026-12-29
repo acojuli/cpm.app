@@ -2,7 +2,11 @@ import axios from "axios";
 import ApiClient from "./api-client";
 import { RegisterResponse } from "../types/register";
 import { User } from "src/types/user-data";
-import { UserDetail } from "src/types/user-data/user-detail";
+import {
+  normalizeUserDetail,
+  UserDetail,
+  UserSessionResponse,
+} from "src/types/user-data/user-detail";
 
 export interface VerifyEmailResponse {
   active: boolean;
@@ -73,9 +77,25 @@ class AuthApi {
     lastname: string;
     email: string;
     password: string;
+    termsAccepted: boolean;
   }): Promise<RegisterApiResponse> {
+    const payload = {
+      ...userRegisterData,
+      termsAccepted: userRegisterData.termsAccepted === true,
+    };
+
+    if (process.env.NODE_ENV !== "production") {
+      console.log("[auth/register] payload", {
+        firstname: payload.firstname,
+        lastname: payload.lastname,
+        email: payload.email,
+        password: "[oculto]",
+        termsAccepted: payload.termsAccepted,
+      });
+    }
+
     try {
-      const response = await ApiClient.post("/auth/register", userRegisterData);
+      const response = await ApiClient.post("/auth/register", payload);
       return response.data as RegisterApiResponse;
     } catch (err) {
       throw toApiError(err, "No se pudo crear la cuenta");
@@ -85,7 +105,7 @@ class AuthApi {
   async me(): Promise<UserDetail> {
     try {
       const response = await ApiClient.get("/users");
-      return response.data as UserDetail;
+      return normalizeUserDetail(response.data as UserSessionResponse);
     } catch (err) {
       throw toApiError(err, "No se pudo obtener el usuario");
     }
@@ -93,14 +113,21 @@ class AuthApi {
 
   async verifyEmail(token: string): Promise<VerifyEmailResponse> {
     try {
-      const response = await ApiClient.postWithToken(
+      const response = await ApiClient.postWithoutAuth(
         "/users/verify-email",
-        { token },
-        token
+        { token }
       );
       return response.data as VerifyEmailResponse;
     } catch (err) {
       throw toApiError(err, "No se pudo verificar el email");
+    }
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await ApiClient.post("/auth/logout", {});
+    } catch (err) {
+      throw toApiError(err, "No se pudo cerrar sesión en el servidor");
     }
   }
 

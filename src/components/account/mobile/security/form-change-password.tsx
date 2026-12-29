@@ -40,7 +40,7 @@ export const FormChangePassword: React.FC<Props> = ({ token, redirect }) => {
       const json = JSON.stringify(values);
       try {
         if (token) {
-          await ApiClient.postWithToken('/users/reset-password', json, token);
+          await ApiClient.postWithoutAuth('/users/reset-password', json);
         } else {
           await ApiClient.post('/users/reset-password', json);
         }

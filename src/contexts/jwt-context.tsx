@@ -10,7 +10,10 @@ import {
   ACCESS_TOKEN_KEY,
   MOCK_VERIFICATION_TOKEN_KEY,
 } from "../services/api-config";
-import { UNAUTHORIZED_EVENT } from "../services/api-client";
+import {
+  UNAUTHORIZED_EVENT,
+  VERIFICATION_REQUIRED_EVENT,
+} from "../services/api-client";
 
 interface State {
   isInitialized: boolean;
@@ -26,7 +29,8 @@ export interface AuthContextValue extends State {
     firstname: string,
     lastname: string,
     email: string,
-    password: string
+    password: string,
+    termsAccepted: boolean
   ) => Promise<void>;
   refreshUser: () => Promise<UserDetail | null>;
 }
@@ -154,12 +158,18 @@ export const AuthProvider: FC<AuthProviderProps> = (props) => {
   const reduxDispatch = useDispatch();
 
   const logout = useCallback(async (): Promise<void> => {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-    }
+    try {
+      if (typeof window !== "undefined" && window.localStorage.getItem(ACCESS_TOKEN_KEY)) {
+        await authApi.logout();
+      }
+    } finally {
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+      }
 
-    reduxDispatch(clearUser());
-    dispatch({ type: ActionType.LOGOUT });
+      reduxDispatch(clearUser());
+      dispatch({ type: ActionType.LOGOUT });
+    }
   }, [reduxDispatch]);
 
   // Si la API responde 401 con un token vencido, cerramos la sesión.
@@ -169,15 +179,33 @@ export const AuthProvider: FC<AuthProviderProps> = (props) => {
     }
 
     const handleUnauthorized = () => {
-      void logout();
+      void logout().catch(() => undefined);
+    };
+
+    const handleVerificationRequired = () => {
+      void authApi.me()
+        .then((user) => {
+          const token = window.localStorage.getItem(ACCESS_TOKEN_KEY) || "";
+          reduxDispatch(setUser({ user, token }));
+          dispatch({ type: ActionType.REFRESH, payload: { user } });
+        })
+        .catch(() => undefined);
     };
 
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+    window.addEventListener(
+      VERIFICATION_REQUIRED_EVENT,
+      handleVerificationRequired
+    );
 
     return () => {
       window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+      window.removeEventListener(
+        VERIFICATION_REQUIRED_EVENT,
+        handleVerificationRequired
+      );
     };
-  }, [logout]);
+  }, [logout, reduxDispatch]);
 
   useEffect(() => {
     const initialize = async (): Promise<void> => {
@@ -236,10 +264,14 @@ export const AuthProvider: FC<AuthProviderProps> = (props) => {
     }
 
     localStorage.setItem(ACCESS_TOKEN_KEY, userData.token);
-    reduxDispatch(setUser(userData));
+
+    const user = await authApi.me();
+    const authenticatedUser: User = { user, token: userData.token };
+
+    reduxDispatch(setUser(authenticatedUser));
     dispatch({
       type: ActionType.LOGIN,
-      payload: { user: userData },
+      payload: { user: authenticatedUser },
     });
   };
 
@@ -247,13 +279,15 @@ export const AuthProvider: FC<AuthProviderProps> = (props) => {
     firstname: string,
     lastname: string,
     email: string,
-    password: string
+    password: string,
+    termsAccepted: boolean
   ): Promise<void> => {
     const registerResponse: RegisterApiResponse = await authApi.register({
       firstname,
       lastname,
       email,
       password,
+      termsAccepted,
     });
 
     if (!registerResponse) {
@@ -280,10 +314,14 @@ export const AuthProvider: FC<AuthProviderProps> = (props) => {
     }
 
     localStorage.setItem(ACCESS_TOKEN_KEY, userData.token);
-    reduxDispatch(setUser(userData));
+
+    const user = await authApi.me();
+    const authenticatedUser: User = { user, token: userData.token };
+
+    reduxDispatch(setUser(authenticatedUser));
     dispatch({
       type: ActionType.REGISTER,
-      payload: { user: userData },
+      payload: { user: authenticatedUser },
     });
   };
 
